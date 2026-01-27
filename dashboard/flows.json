@@ -1,0 +1,645 @@
+[
+    {
+        "id": "56c047a137ab9148",
+        "type": "tab",
+        "label": "Poubelle Intelligente IoT (Dark Pro) - FIX",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "2c548521d84e4a3b",
+        "type": "ui_template",
+        "z": "56c047a137ab9148",
+        "group": "70165440a29636f4",
+        "name": "Global Dark Pro CSS",
+        "order": 0,
+        "width": "12",
+        "height": "1",
+        "format": "<style>\n.nr-dashboard-theme md-content{background:#0b0f14!important}\n.nr-dashboard-theme .md-toolbar-tools{background:#0b0f14!important;color:#eaeef6!important;border-bottom:1px solid rgba(255,255,255,.08)}\n.nr-dashboard-theme md-card{background:rgba(255,255,255,.04)!important;color:#eaeef6!important;border:1px solid rgba(255,255,255,.08)!important;border-radius:16px!important;box-shadow:0 10px 30px rgba(0,0,0,.35)!important}\n.nr-dashboard-theme md-card .md-card-title-text{color:#eaeef6!important}\n.nr-dashboard-theme .nr-dashboard-text{color:#eaeef6!important}\n.nr-dashboard-theme .md-button{border-radius:12px!important;text-transform:none!important;font-weight:700!important}\n.nr-dashboard-theme .md-toast-content{background:#111827!important;color:#eaeef6!important;border:1px solid rgba(255,255,255,.10);border-radius:12px}\n.nr-dashboard-theme canvas{border-radius:14px!important}\n</style>",
+        "storeOutMessages": false,
+        "fwdInMessages": false,
+        "resendOnRefresh": true,
+        "templateScope": "global",
+        "className": "",
+        "x": 220,
+        "y": 40,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "a078a102b3c1afbc",
+        "type": "ui_template",
+        "z": "56c047a137ab9148",
+        "group": "70165440a29636f4",
+        "name": "Header Pro (FIX time)",
+        "order": 1,
+        "width": "12",
+        "height": "2",
+        "format": "<div style=\"padding:14px 16px;border-radius:16px;background:linear-gradient(135deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));border:1px solid rgba(255,255,255,0.08)\">\n  <div style=\"display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px\">\n    <div>\n      <div style=\"color:#eaeef6;font-size:18px;font-weight:900\">Poubelle Intelligente</div>\n      <div style=\"color:rgba(234,238,246,0.65);font-size:12px;margin-top:3px\">Surveillance IoT • MQTT → ThingSpeak • Alertes temps réel</div>\n    </div>\n    <div style=\"display:flex;gap:8px;align-items:center\">\n      <div style=\"padding:6px 10px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.08);color:#eaeef6;font-size:12px\">\n        Dernière MAJ: {{msg.payload || '---'}}\n      </div>\n    </div>\n  </div>\n</div>",
+        "storeOutMessages": false,
+        "fwdInMessages": false,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 220,
+        "y": 90,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "8888f9d41f6d80ab",
+        "type": "inject",
+        "z": "56c047a137ab9148",
+        "name": "Timer 16s (ThingSpeak free)",
+        "props": [],
+        "repeat": "16",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "2",
+        "topic": "",
+        "x": 140,
+        "y": 160,
+        "wires": [
+            [
+                "c3dbb79064c3374c"
+            ]
+        ]
+    },
+    {
+        "id": "c3dbb79064c3374c",
+        "type": "http request",
+        "z": "56c047a137ab9148",
+        "name": "ThingSpeak API",
+        "method": "GET",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "https://api.thingspeak.com/channels/3220940/feeds.json?api_key=TFGY6LEBGJD8O3G9&results=1",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "authType": "",
+        "x": 320,
+        "y": 160,
+        "wires": [
+            [
+                "836905ee55ed8363"
+            ]
+        ]
+    },
+    {
+        "id": "836905ee55ed8363",
+        "type": "function",
+        "z": "56c047a137ab9148",
+        "name": "Parser Complet (FIX header + realtime)",
+        "func": "if (!msg.payload?.feeds?.[0]) return null;\n\nconst feed = msg.payload.feeds[0];\nconst distance = parseFloat(feed.field1) || 0;\nconst pourcentage = parseFloat(feed.field2) || 0;\nconst etat = parseInt(feed.field3) || 0;\nconst alerteCritique = parseInt(feed.field4) || 0;\n\nconst etats = [\n  { text: \"🟢 VERT - Tout va bien\", emoji: \"🟢\" },\n  { text: \"🟠 ORANGE - Attention\", emoji: \"🟠\" },\n  { text: \"🔴 ROUGE - Urgent\", emoji: \"🔴\" }\n];\nconst etatActuel = etats[etat] || etats[0];\n\nlet stats = global.get('stats') || {\n  total: 0,\n  alertes: 0,\n  somme: 0,\n  historique: [],\n  derniere: null,\n  derniereAlerteEnvoyee: null,\n  dernierEtat: -1\n};\n\nstats.total++;\nstats.somme += pourcentage;\n\nlet alerte = null;\nlet doitEnvoyerAlerte = false;\n\nif (alerteCritique === 1 || etat === 2) {\n  if (stats.dernierEtat !== etat || !stats.derniereAlerteEnvoyee) {\n    stats.alertes++;\n    doitEnvoyerAlerte = true;\n  }\n\n  alerte = {\n    time: new Date().toLocaleTimeString('fr-FR'),\n    niveau: alerteCritique === 1 ? \"🚨 CRITIQUE\" : \"🔴 URGENT\",\n    msg: alerteCritique === 1\n      ? `Débordement ! ${distance.toFixed(1)} cm < 10 cm`\n      : `Poubelle ${pourcentage.toFixed(0)}% - Collecte requise`,\n    dist: distance.toFixed(1),\n    pct: pourcentage.toFixed(0),\n    color: alerteCritique === 1 ? \"#d63031\" : \"#e17055\"\n  };\n\n  stats.derniere = alerte;\n\n  if (doitEnvoyerAlerte) {\n    stats.historique.unshift(alerte);\n    if (stats.historique.length > 5) stats.historique = stats.historique.slice(0, 5);\n    stats.derniereAlerteEnvoyee = Date.now();\n  }\n}\n\nstats.dernierEtat = etat;\nglobal.set('stats', stats);\n\nconst trajets = Math.max(0, (stats.total/3) - stats.alertes);\nconst co2 = trajets * 4;\nconst eco = trajets * 7;\nconst moy = stats.total > 0 ? stats.somme / stats.total : 0;\n\nconst headerTime = new Date().toLocaleTimeString('fr-FR');\n\nreturn [\n  {payload: distance},\n  {payload: pourcentage},\n  {payload: etatActuel.text},\n  {payload: etatActuel.emoji},\n  {payload: stats.total},\n  {payload: stats.alertes},\n  {payload: moy.toFixed(1) + \"%\"},\n  {payload: Math.round(trajets)},\n  {payload: co2.toFixed(1) + \" kg\"},\n  {payload: Math.round(eco) + \" €\"},\n  {payload: pourcentage},\n  {payload: distance},\n  (alerte && doitEnvoyerAlerte) ? {payload: alerte.msg, topic: alerte.niveau} : null,\n  {payload: {derniere: stats.derniere, historique: stats.historique}},\n  {payload: headerTime}\n];",
+        "outputs": 15,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 520,
+        "y": 160,
+        "wires": [
+            [
+                "76081ac2f495c6f5"
+            ],
+            [
+                "bc93dc52e63b0e0f"
+            ],
+            [
+                "f995fa78d5773b08"
+            ],
+            [
+                "071d9aee56cc0c76"
+            ],
+            [
+                "c60a884d015558ec"
+            ],
+            [
+                "c2661bcfb75e5de2"
+            ],
+            [
+                "8fc644371415b6f1"
+            ],
+            [
+                "043ec146964df193"
+            ],
+            [
+                "a2961c5e6f16e4c2"
+            ],
+            [
+                "32533220c24450fb"
+            ],
+            [
+                "e13f56b6e264eb0c"
+            ],
+            [
+                "766e6bac54feb1dd"
+            ],
+            [
+                "5344f55b0af6b680"
+            ],
+            [
+                "729bd187913a081a"
+            ],
+            [
+                "a078a102b3c1afbc"
+            ]
+        ]
+    },
+    {
+        "id": "76081ac2f495c6f5",
+        "type": "ui_gauge",
+        "z": "56c047a137ab9148",
+        "name": "Distance",
+        "group": "grp_ind",
+        "order": 1,
+        "width": "3",
+        "height": "3",
+        "gtype": "gage",
+        "title": "Distance",
+        "label": "cm",
+        "format": "{{value}}",
+        "min": 0,
+        "max": "100",
+        "colors": [
+            "#ff0000",
+            "#ff9800",
+            "#00b894"
+        ],
+        "seg1": "10",
+        "seg2": "50",
+        "className": "",
+        "x": 760,
+        "y": 60,
+        "wires": []
+    },
+    {
+        "id": "bc93dc52e63b0e0f",
+        "type": "ui_gauge",
+        "z": "56c047a137ab9148",
+        "name": "Remplissage",
+        "group": "grp_ind",
+        "order": 2,
+        "width": "3",
+        "height": "3",
+        "gtype": "donut",
+        "title": "Remplissage",
+        "label": "%",
+        "format": "{{value}}",
+        "min": 0,
+        "max": "100",
+        "colors": [
+            "#00b894",
+            "#fdcb6e",
+            "#d63031"
+        ],
+        "seg1": "50",
+        "seg2": "80",
+        "className": "",
+        "x": 770,
+        "y": 100,
+        "wires": []
+    },
+    {
+        "id": "f995fa78d5773b08",
+        "type": "ui_text",
+        "z": "56c047a137ab9148",
+        "group": "grp_ind",
+        "order": 3,
+        "width": "3",
+        "height": "2",
+        "name": "État",
+        "label": "État",
+        "format": "{{msg.payload}}",
+        "layout": "col-center",
+        "className": "",
+        "x": 750,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "071d9aee56cc0c76",
+        "type": "ui_text",
+        "z": "56c047a137ab9148",
+        "group": "grp_ind",
+        "order": 4,
+        "width": "3",
+        "height": "1",
+        "name": "LED",
+        "label": "Indicateur",
+        "format": "<div style='font-size:2em;text-align:center'>{{msg.payload}}</div>",
+        "layout": "row-center",
+        "className": "",
+        "x": 750,
+        "y": 180,
+        "wires": []
+    },
+    {
+        "id": "c60a884d015558ec",
+        "type": "ui_text",
+        "z": "56c047a137ab9148",
+        "group": "grp_stats",
+        "order": 1,
+        "width": "2",
+        "height": "2",
+        "name": "Lectures",
+        "label": "📊 Lectures",
+        "format": "{{msg.payload}}",
+        "layout": "col-center",
+        "className": "",
+        "x": 760,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "c2661bcfb75e5de2",
+        "type": "ui_text",
+        "z": "56c047a137ab9148",
+        "group": "grp_stats",
+        "order": 2,
+        "width": "2",
+        "height": "2",
+        "name": "Alertes",
+        "label": "🚨 Alertes",
+        "format": "{{msg.payload}}",
+        "layout": "col-center",
+        "className": "",
+        "x": 760,
+        "y": 280,
+        "wires": []
+    },
+    {
+        "id": "8fc644371415b6f1",
+        "type": "ui_text",
+        "z": "56c047a137ab9148",
+        "group": "grp_stats",
+        "order": 3,
+        "width": "2",
+        "height": "2",
+        "name": "Moyenne",
+        "label": "📈 Moyen",
+        "format": "{{msg.payload}}",
+        "layout": "col-center",
+        "className": "",
+        "x": 770,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "043ec146964df193",
+        "type": "ui_text",
+        "z": "56c047a137ab9148",
+        "group": "grp_impact",
+        "order": 1,
+        "width": "2",
+        "height": "2",
+        "name": "Trajets",
+        "label": "🚛 Trajets",
+        "format": "{{msg.payload}}",
+        "layout": "col-center",
+        "className": "",
+        "x": 760,
+        "y": 380,
+        "wires": []
+    },
+    {
+        "id": "a2961c5e6f16e4c2",
+        "type": "ui_text",
+        "z": "56c047a137ab9148",
+        "group": "grp_impact",
+        "order": 2,
+        "width": "2",
+        "height": "2",
+        "name": "CO2",
+        "label": "🌱 CO2",
+        "format": "{{msg.payload}}",
+        "layout": "col-center",
+        "className": "",
+        "x": 750,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "32533220c24450fb",
+        "type": "ui_text",
+        "z": "56c047a137ab9148",
+        "group": "grp_impact",
+        "order": 3,
+        "width": "2",
+        "height": "2",
+        "name": "Économies",
+        "label": "💰 Économies",
+        "format": "{{msg.payload}}",
+        "layout": "col-center",
+        "className": "",
+        "x": 770,
+        "y": 460,
+        "wires": []
+    },
+    {
+        "id": "e13f56b6e264eb0c",
+        "type": "ui_chart",
+        "z": "56c047a137ab9148",
+        "name": "Graph %",
+        "group": "grp_graphs",
+        "order": 1,
+        "width": "6",
+        "height": "4",
+        "label": "Remplissage (%)",
+        "chartType": "line",
+        "legend": "false",
+        "xformat": "HH:mm:ss",
+        "interpolate": "linear",
+        "nodata": "En attente de données...",
+        "dot": true,
+        "ymin": "0",
+        "ymax": "100",
+        "removeOlder": 1,
+        "removeOlderPoints": "",
+        "removeOlderUnit": "86400",
+        "cutout": 0,
+        "useOneColor": false,
+        "useUTC": false,
+        "colors": [
+            "#1f77b4",
+            "#aec7e8",
+            "#ff7f0e",
+            "#2ca02c",
+            "#98df8a",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5"
+        ],
+        "outputs": 1,
+        "useDifferentColor": false,
+        "x": 760,
+        "y": 520,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "766e6bac54feb1dd",
+        "type": "ui_chart",
+        "z": "56c047a137ab9148",
+        "name": "Graph Dist",
+        "group": "grp_graphs",
+        "order": 2,
+        "width": "6",
+        "height": "4",
+        "label": "Distance (cm)",
+        "chartType": "line",
+        "legend": "false",
+        "xformat": "HH:mm:ss",
+        "interpolate": "linear",
+        "nodata": "En attente de données...",
+        "dot": true,
+        "ymin": "0",
+        "ymax": "100",
+        "removeOlder": 1,
+        "removeOlderPoints": "",
+        "removeOlderUnit": "86400",
+        "cutout": 0,
+        "useOneColor": false,
+        "useUTC": false,
+        "colors": [
+            "#ff7f0e",
+            "#ffbb78",
+            "#2ca02c",
+            "#98df8a",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5",
+            "#8c564b"
+        ],
+        "outputs": 1,
+        "useDifferentColor": false,
+        "x": 770,
+        "y": 560,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "5344f55b0af6b680",
+        "type": "ui_toast",
+        "z": "56c047a137ab9148",
+        "position": "top right",
+        "displayTime": "10",
+        "highlight": "",
+        "sendall": true,
+        "outputs": 0,
+        "ok": "OK",
+        "cancel": "",
+        "raw": false,
+        "className": "",
+        "topic": "",
+        "name": "Notification",
+        "x": 770,
+        "y": 600,
+        "wires": []
+    },
+    {
+        "id": "729bd187913a081a",
+        "type": "ui_template",
+        "z": "56c047a137ab9148",
+        "group": "grp_alertes",
+        "name": "Alertes (Pro)",
+        "order": 1,
+        "width": "12",
+        "height": "6",
+        "format": "<div style=\"padding:16px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:16px\">\n  <div style=\"display:flex;align-items:center;justify-content:space-between;margin-bottom:14px\">\n    <div style=\"font-size:16px;color:#eaeef6;font-weight:900\">Alertes</div>\n    <div style=\"font-size:12px;color:rgba(234,238,246,0.7)\">Temps réel</div>\n  </div>\n\n  <div ng-if=\"msg.payload.derniere\"\n       style=\"background:{{msg.payload.derniere.color}};padding:16px;border-radius:14px;color:white;margin-bottom:14px;box-shadow:0 10px 25px rgba(0,0,0,0.35)\">\n    <div style=\"display:flex;align-items:center;justify-content:space-between\">\n      <div style=\"font-size:14px;font-weight:900;letter-spacing:0.3px\">{{msg.payload.derniere.niveau}}</div>\n      <div style=\"font-size:12px;opacity:0.9\">🕐 {{msg.payload.derniere.time}}</div>\n    </div>\n\n    <div style=\"margin-top:10px;font-size:14px;font-weight:700\">{{msg.payload.derniere.msg}}</div>\n\n    <div style=\"display:flex;gap:12px;margin-top:12px;font-size:12px;opacity:0.95;flex-wrap:wrap\">\n      <div style=\"background:rgba(255,255,255,0.18);padding:6px 10px;border-radius:999px\">📍 {{msg.payload.derniere.dist}} cm</div>\n      <div style=\"background:rgba(255,255,255,0.18);padding:6px 10px;border-radius:999px\">📊 {{msg.payload.derniere.pct}}%</div>\n    </div>\n  </div>\n\n  <div ng-if=\"!msg.payload.derniere\"\n       style=\"background:linear-gradient(135deg,#00b894 0%,#00d2d3 100%);padding:16px;border-radius:14px;color:white;text-align:center;box-shadow:0 10px 25px rgba(0,0,0,0.25)\">\n    <div style=\"font-size:15px;font-weight:900\">Aucune alerte active</div>\n    <div style=\"margin-top:6px;font-size:12px;opacity:0.9\">Système fonctionnel</div>\n  </div>\n\n  <div ng-if=\"msg.payload.historique && msg.payload.historique.length>0\" style=\"margin-top:16px\">\n    <div style=\"display:flex;align-items:center;justify-content:space-between;margin-bottom:10px\">\n      <div style=\"font-size:13px;color:#eaeef6;font-weight:900\">Historique</div>\n      <div style=\"font-size:12px;color:rgba(234,238,246,0.7)\">{{msg.payload.historique.length}} derniers</div>\n    </div>\n\n    <div ng-repeat=\"a in msg.payload.historique\"\n         style=\"background:rgba(255,255,255,0.05);padding:10px 12px;border-radius:12px;color:#eaeef6;margin-bottom:10px;border-left:4px solid {{a.color}}\">\n      <div style=\"display:flex;justify-content:space-between;align-items:center\">\n        <div style=\"font-size:12px;font-weight:900\">{{a.niveau}}</div>\n        <div style=\"font-size:12px;opacity:0.7\">{{a.time}}</div>\n      </div>\n      <div style=\"margin-top:6px;font-size:12px;opacity:0.9\">{{a.msg}}</div>\n    </div>\n  </div>\n</div>",
+        "storeOutMessages": true,
+        "fwdInMessages": true,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 780,
+        "y": 640,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "24a954ffbeaa115b",
+        "type": "ui_button",
+        "z": "56c047a137ab9148",
+        "name": "Reset Stats",
+        "group": "03bef78fd79ae734",
+        "order": 1,
+        "width": "12",
+        "height": "1",
+        "passthru": false,
+        "label": "🔄 Réinitialiser les statistiques",
+        "tooltip": "Efface toutes les données et recommence à zéro",
+        "color": "#ffffff",
+        "bgcolor": "#e74c3c",
+        "className": "",
+        "icon": "fa-refresh",
+        "payload": "",
+        "payloadType": "str",
+        "topic": "reset",
+        "topicType": "str",
+        "x": 160,
+        "y": 720,
+        "wires": [
+            [
+                "1583a163df45c4ca"
+            ]
+        ]
+    },
+    {
+        "id": "1583a163df45c4ca",
+        "type": "function",
+        "z": "56c047a137ab9148",
+        "name": "Reset Global Stats",
+        "func": "global.set('stats', {\n  total: 0,\n  alertes: 0,\n  somme: 0,\n  historique: [],\n  derniere: null,\n  derniereAlerteEnvoyee: null,\n  dernierEtat: -1\n});\n\nconst headerTime = new Date().toLocaleTimeString('fr-FR');\n\nreturn [\n  {payload: 0},\n  {payload: 0},\n  {payload: \"🟢 VERT - Système réinitialisé\"},\n  {payload: \"🟢\"},\n  {payload: 0},\n  {payload: 0},\n  {payload: \"0%\"},\n  {payload: 0},\n  {payload: \"0 kg\"},\n  {payload: \"0 €\"},\n  {payload: {derniere: null, historique: []}},\n  {payload: \"✅ Statistiques réinitialisées !\", topic: \"Succès\"},\n  {payload: headerTime}\n];",
+        "outputs": 13,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 360,
+        "y": 720,
+        "wires": [
+            [
+                "76081ac2f495c6f5"
+            ],
+            [
+                "bc93dc52e63b0e0f"
+            ],
+            [
+                "f995fa78d5773b08"
+            ],
+            [
+                "071d9aee56cc0c76"
+            ],
+            [
+                "c60a884d015558ec"
+            ],
+            [
+                "c2661bcfb75e5de2"
+            ],
+            [
+                "8fc644371415b6f1"
+            ],
+            [
+                "043ec146964df193"
+            ],
+            [
+                "a2961c5e6f16e4c2"
+            ],
+            [
+                "32533220c24450fb"
+            ],
+            [
+                "729bd187913a081a"
+            ],
+            [
+                "5344f55b0af6b680"
+            ],
+            [
+                "a078a102b3c1afbc"
+            ]
+        ]
+    },
+    {
+        "id": "70165440a29636f4",
+        "type": "ui_group",
+        "name": "Header",
+        "tab": "tab_main",
+        "order": 1,
+        "disp": true,
+        "width": "12",
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "grp_ind",
+        "type": "ui_group",
+        "name": "📊 Indicateurs",
+        "tab": "tab_main",
+        "order": 1,
+        "disp": true,
+        "width": "12",
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "grp_stats",
+        "type": "ui_group",
+        "name": "📈 Statistiques",
+        "tab": "tab_main",
+        "order": 2,
+        "disp": true,
+        "width": "6",
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "grp_impact",
+        "type": "ui_group",
+        "name": "🌍 Impact",
+        "tab": "tab_main",
+        "order": 3,
+        "disp": true,
+        "width": "6",
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "grp_graphs",
+        "type": "ui_group",
+        "name": "📉 Graphiques",
+        "tab": "tab_main",
+        "order": 4,
+        "disp": true,
+        "width": "12",
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "grp_alertes",
+        "type": "ui_group",
+        "name": "🚨 Alertes",
+        "tab": "tab_main",
+        "order": 5,
+        "disp": true,
+        "width": "12",
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "03bef78fd79ae734",
+        "type": "ui_group",
+        "name": "⚙️ Actions",
+        "tab": "tab_main",
+        "order": 7,
+        "disp": true,
+        "width": "12",
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "tab_main",
+        "type": "ui_tab",
+        "name": "🗑️ Poubelle Intelligente IoT",
+        "icon": "dashboard",
+        "order": 1,
+        "disabled": false,
+        "hidden": false
+    },
+    {
+        "id": "7f5056cb071c8987",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "node-red-dashboard": "3.6.6"
+        }
+    }
+]

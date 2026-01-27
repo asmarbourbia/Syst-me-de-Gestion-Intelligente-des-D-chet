@@ -12,7 +12,7 @@ import random
 import paho.mqtt.client as mqtt
 
 # ===== CONFIGURATION THINGSPEAK =====
-# ⚠️ REMPLACE CES VALEURS PAR TES PROPRES CLÉS !
+#  REMPLACE CES VALEURS PAR TES PROPRES CLÉS !
 CHANNEL_ID = "3220940"
 WRITE_API_KEY = "CHRJQDWRLVTVGODG"
 CLIENT_ID = "NBUbLC0zNDYZKhsfFx0NBgY"
@@ -28,7 +28,7 @@ TOPIC = f"channels/{CHANNEL_ID}/publish"
 HAUTEUR_POUBELLE = 100  # cm
 SEUIL_ORANGE = 50       # %
 SEUIL_ROUGE = 80        # %
-SEUIL_CRITIQUE_CM = 10  # cm - ALERTE si moins de 10 cm de vide ⚠️
+SEUIL_CRITIQUE_CM = 10  # cm - ALERTE si moins de 10 cm de vide 
 
 # ===== CALLBACKS MQTT =====
 def on_connect(client, userdata, flags, rc):
@@ -280,10 +280,8 @@ def main():
     # Lancer la simulation
     simuler_remplissage()
     
-    print("✅ Programme terminé!")
-    print("\n💡 Conseil: Va voir ton canal ThingSpeak pour")
-    print("   visualiser les graphiques en temps réel!")
-    print("   Graphique Field 4 montrera les alertes critiques! 🚨\n")
+    print(" Programme terminé!")
+    
 
 if __name__ == "__main__":
     main()
